@@ -35,6 +35,7 @@ test('filters, searches, and opens release details', async ({ page }, testInfo) 
 
 test('navigation and environment cards work', async ({ page }) => {
   await page.goto('/');
+  await expect(page.getByText('Watch changes move from a commit to a live website.')).toBeVisible();
   await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Toolchain' }).click();
   await expect(page.getByRole('heading', { name: 'Toolchain', exact: true })).toBeVisible();
   await expect(page).toHaveTitle('ReleaseDesk | Toolchain');
