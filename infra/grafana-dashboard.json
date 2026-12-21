@@ -1,0 +1,23 @@
+{
+  "uid": "releasedesk",
+  "title": "ReleaseDesk - Kubernetes frontend",
+  "tags": ["releasedesk", "frontend"],
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now-1h", "to": "now" },
+  "templating": {
+    "list": [
+      { "name": "DS_PROMETHEUS", "type": "datasource", "query": "prometheus", "label": "Prometheus" },
+      { "name": "namespace", "type": "custom", "query": "releasedesk-development,releasedesk-test,releasedesk-production", "current": { "text": "releasedesk-production", "value": "releasedesk-production" } }
+    ]
+  },
+  "panels": [
+    { "id": 1, "title": "NGINX availability (1 = up)", "type": "stat", "gridPos": { "x": 0, "y": 0, "w": 8, "h": 5 }, "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }, "targets": [{ "refId": "A", "expr": "min(nginx_up{namespace=\"$namespace\"})" }] },
+    { "id": 2, "title": "Ready replicas", "type": "stat", "gridPos": { "x": 8, "y": 0, "w": 8, "h": 5 }, "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }, "targets": [{ "refId": "A", "expr": "kube_deployment_status_replicas_available{namespace=\"$namespace\",deployment=\"releasedesk\"}" }] },
+    { "id": 3, "title": "Requests / second", "type": "timeseries", "gridPos": { "x": 0, "y": 5, "w": 12, "h": 8 }, "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }, "targets": [{ "refId": "A", "expr": "sum(rate(nginx_http_requests_total{namespace=\"$namespace\"}[5m]))" }] },
+    { "id": 4, "title": "Active connections", "type": "timeseries", "gridPos": { "x": 12, "y": 5, "w": 12, "h": 8 }, "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }, "targets": [{ "refId": "A", "expr": "sum(nginx_connections_active{namespace=\"$namespace\"})" }] },
+    { "id": 5, "title": "Frontend CPU cores", "type": "timeseries", "gridPos": { "x": 0, "y": 13, "w": 12, "h": 8 }, "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }, "targets": [{ "refId": "A", "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"$namespace\",container=\"frontend\"}[5m]))" }] },
+    { "id": 6, "title": "Frontend memory bytes", "type": "timeseries", "gridPos": { "x": 12, "y": 13, "w": 12, "h": 8 }, "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }, "targets": [{ "refId": "A", "expr": "sum(container_memory_working_set_bytes{namespace=\"$namespace\",container=\"frontend\"})" }] }
+  ]
+}

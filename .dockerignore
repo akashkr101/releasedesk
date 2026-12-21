@@ -1,0 +1,15 @@
+node_modules
+dist
+coverage
+.git
+.github
+docs
+tests
+scripts
+infra
+helm
+playwright-report
+test-results
+.env*
+*.kubeconfig
+Jenkinsfile

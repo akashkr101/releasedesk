@@ -1,0 +1,49 @@
+{{- if .Values.monitoring.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: releasedesk
+  labels:
+    release: monitoring
+spec:
+  namespaceSelector:
+    matchNames: [{{ .Release.Namespace | quote }}]
+  selector:
+    matchLabels:
+      app: releasedesk
+  endpoints:
+    - port: metrics
+      interval: 30s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: releasedesk
+  labels:
+    release: monitoring
+spec:
+  groups:
+    - name: releasedesk
+      rules:
+        - alert: ReleaseDeskExporterUnavailable
+          expr: up{namespace="{{ .Release.Namespace }}",service="releasedesk"} == 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: ReleaseDesk metrics exporter is unreachable
+        - alert: ReleaseDeskNGINXDown
+          expr: nginx_up{namespace="{{ .Release.Namespace }}",service="releasedesk"} == 0
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: NGINX is not responding to the exporter
+        - alert: ReleaseDeskReplicasUnavailable
+          expr: kube_deployment_status_replicas_unavailable{namespace="{{ .Release.Namespace }}",deployment="releasedesk"} > 0
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: ReleaseDesk does not have all desired replicas available
+{{- end }}

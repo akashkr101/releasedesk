@@ -1,0 +1,7 @@
+replicaCount: 2
+ingress:
+  host: releasedesk.example.com
+pdb:
+  enabled: true
+autoscaling:
+  enabled: true
