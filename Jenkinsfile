@@ -9,7 +9,7 @@ pipeline {
     buildDiscarder(logRotator(numToKeepStr: '30'))
   }
   parameters {
-    string(name: 'GH_REPO', defaultValue: 'akashkr101/test', description: 'GitHub owner/repository')
+    string(name: 'GH_REPO', defaultValue: 'akashkr101/releasedesk', description: 'GitHub owner/repository')
     string(name: 'IMAGE_REPOSITORY', defaultValue: 'ghcr.io/akashkr101/releasedesk', description: 'GitHub Container Registry repository')
     string(name: 'GH_RUN_ID', defaultValue: '', description: 'Successful main GitHub Actions delivery run ID')
     string(name: 'IMAGE_DIGEST', defaultValue: '', description: 'Tested image digest: sha256:<64 lowercase hex characters>')

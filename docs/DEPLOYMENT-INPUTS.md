@@ -39,7 +39,7 @@ Create a pipeline from the repository's main branch. Enter per-release values in
 | Input | Example | Rule |
 | --- | --- | --- |
 | `GH_REPO` | `owner/releasedesk` | One owner/repository pair |
-| `IMAGE_REPOSITORY` | `docker.io/owner/releasedesk` | Container repository |
+| `IMAGE_REPOSITORY` | `ghcr.io/owner/releasedesk` | GitHub Container Registry repository |
 | `GH_RUN_ID` | Successful Actions run ID | Successful main delivery only |
 | `IMAGE_DIGEST` | `sha256:<64 hex>` | Exact tested immutable digest |
 

@@ -45,3 +45,33 @@ test('navigation and environment cards work', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Pipelines', exact: true })).toBeVisible();
   await expect(page.locator('tbody tr')).toHaveCount(2);
 });
+
+test('live mode shows public workflow runs without sample deployment claims', async ({ page }) => {
+  test.skip(process.env.VITE_GITHUB_REPOSITORY !== 'owner/releasedesk', 'set the public repository test configuration to run this case');
+  await page.route('https://api.github.com/**', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      workflow_runs: [{
+        id: 123,
+        run_number: 42,
+        name: 'Frontend CI and dev-test CD',
+        head_sha: 'a7c92e1abcdef',
+        head_branch: 'main',
+        event: 'push',
+        status: 'completed',
+        conclusion: 'success',
+        created_at: '2026-12-23T09:00:00Z',
+        updated_at: '2026-12-23T09:03:42Z',
+        actor: { login: 'akash' },
+      }],
+    }),
+  }));
+  await page.goto('/');
+  await expect(page.getByText('Live public data', { exact: true })).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Recent live GitHub Actions runs' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Frontend CI and dev-test CD' })).toHaveAttribute('href', 'https://github.com/owner/releasedesk/actions/runs/123');
+  await expect(page.getByText('Public GitHub Actions', { exact: true })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Filter environment' })).toHaveCount(0);
+  await expect(page.getByText('Environment status is not connected')).toHaveCount(0);
+});

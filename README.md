@@ -11,7 +11,15 @@ npm ci
 npm run dev -- --port 5173 --strictPort
 ```
 
-Open http://localhost:5173. The app displays sample data; it is not connected to deployment APIs.
+Open http://localhost:5173. By default, the app displays sample data. To show live read-only workflow runs for a **public** GitHub repository, set `VITE_GITHUB_REPOSITORY=owner/repository` in a local `.env.local` file and restart Vite:
+
+```powershell
+Copy-Item .env.example .env.local
+# Edit .env.local and set VITE_GITHUB_REPOSITORY=owner/repository
+npm run dev -- --port 5173 --strictPort
+```
+
+The browser calls GitHub's unauthenticated public API; private repositories, Jenkins, Kubernetes, deployments, and health endpoints are not connected. Never put credentials or tokens in `VITE_*` variables. If API access fails or is rate-limited, the dashboard shows the error rather than substituting sample runs.
 
 ## Check
 
