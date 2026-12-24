@@ -23,8 +23,6 @@ export function PipelineRuns({ repository, environment, onEnvironmentChange, onS
     if (!repository) return;
 
     const controller = new AbortController();
-    setLoading(true);
-    setError('');
     fetchPublicWorkflowRuns(repository, fetch, controller.signal)
       .then(setRuns)
       .catch((cause: unknown) => {
@@ -51,7 +49,7 @@ export function PipelineRuns({ repository, environment, onEnvironmentChange, onS
       <div className="live-source">
         <span><span className="online-dot" /> Public GitHub Actions</span>
         <span>{repository} · <a href={`https://github.com/${repository}/actions`} target="_blank" rel="noreferrer">View all runs <ExternalLink size={13} /></a></span>
-        <button type="button" className="refresh-button" onClick={() => setRefreshKey((key) => key + 1)} disabled={loading} aria-label="Refresh pipeline runs">
+        <button type="button" className="refresh-button" onClick={() => { setError(''); setLoading(true); setRefreshKey((key) => key + 1); }} disabled={loading} aria-label="Refresh pipeline runs">
           <RefreshCw size={14} className={loading ? 'spinning' : undefined} /> Refresh
         </button>
       </div>
