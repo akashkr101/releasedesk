@@ -2,13 +2,13 @@
 
 ## 1. Purpose, Scope, and Honest Status
 
-Document ID: RD-OPS-001. Version: 1.1. Updated: 17 November 2026. Owner: your platform engineering team. Approver: your release manager. Review after tool upgrades or every quarter.
+Document ID: RD-OPS-001. Version: 1.2. Updated: 17 November 2026. Owner: your platform engineering team. Approver: your release manager. Review after tool upgrades or every quarter.
 
 Purpose: help a beginner run a sample frontend locally, configure its CI/CD toolchain, release it to development and test through GitHub Actions, and promote the same tested container to production through Jenkins.
 
-This is a reference project, not a connected production platform. The frontend displays explicitly labeled sample data. GitHub Actions and Jenkins execute pipelines; Kubernetes hosts the long-running environments. GitHub-hosted runners are temporary virtual machines, not persistent dev/test application hosting.
+This is a reference project, not a connected production platform. The frontend displays sample data by default and can optionally read public GitHub data or data through a separately configured server-side API. GitHub Actions and Jenkins execute pipelines; Kubernetes hosts the long-running environments. GitHub-hosted runners are temporary virtual machines, not persistent dev/test application hosting.
 
-The project includes runnable frontend code, unit and browser tests, a Dockerfile, GitHub Actions workflow, Jenkinsfile, Helm chart, RBAC bootstrap example, SonarQube configuration, monitoring values, a Grafana dashboard, a local SonarQube/Jenkins lab, and this illustrated SOP.
+The project includes runnable frontend code, unit and browser tests, a Dockerfile, an optional read-only integration API and API sidecar, GitHub Actions workflow, Jenkinsfile, Helm chart, RBAC bootstrap example, SonarQube configuration, monitoring values, a Grafana dashboard, a local SonarQube/Jenkins lab, and this illustrated SOP.
 
 Real app screenshots were captured locally with Playwright. The tool setup images are screenshots of the project's annotated guide, not of your accounts or of successful remote builds. Every such image is labeled. Real GitHub, GitHub Container Registry, SonarQube, Jenkins, and Grafana account screenshots must be added to your change record after setup, with secrets redacted.
 
@@ -23,10 +23,11 @@ Not provisioned automatically: GitHub Container Registry package access, SonarQu
 | Git / GitHub | Source control, pull requests, branch protection, review | GitHub repository settings |
 | GitHub Actions | CI; container publishing; development and test CD | .github/workflows/ci-cd.yml |
 | React / TypeScript / Vite | Sample frontend and production static build | src/; package.json; vite.config.ts |
+| Node.js read-only API | Optional GitHub workflow/PR/job and Jenkins build reads | api/server.mjs; Dockerfile.api |
 | ESLint / Vitest / Playwright | Lint; release-filter unit coverage; browser workflows | eslint.config.js; tests/ |
 | SonarQube | Static code analysis and server-side quality gate | sonar-project.properties |
 | Trivy / npm audit | Vulnerabilities, secret scan, container scan | Actions workflow; Jenkinsfile |
-| Docker / GitHub Container Registry | Build and store the deployable image | Dockerfile; nginx.conf |
+| Docker / GitHub Container Registry | Build and store the frontend and optional API images | Dockerfile; Dockerfile.api; nginx.conf |
 | Cosign / CycloneDX SBOM | Keyless image signing; component inventory | publish job; Jenkins verify stage |
 | Kubernetes / Helm | Namespaced runtime, rolling deployments and rollback | helm/releasedesk/; scripts/deploy.sh |
 | Jenkins | Verified production promotion and approval | Jenkinsfile |
@@ -34,7 +35,7 @@ Not provisioned automatically: GitHub Container Registry package access, SonarQu
 | Grafana | Frontend and cluster metric dashboards | infra/grafana-dashboard.json |
 | Dependabot | Weekly npm, action, and Docker updates | .github/dependabot.yml |
 
-Delivery order: PR quality checks > reviewed merge to main > quality checks > Sonar gate > build image > Trivy image gate > push to GitHub Container Registry > resolve digest > Cosign sign > SBOM > development rollout/smoke > test rollout/smoke > promotion artifact > Jenkins verification/rescan > production approval > production rollout/smoke > monitoring review.
+Delivery order: PR quality checks > reviewed merge to main > quality checks > Sonar gate > build frontend and API images > Trivy image gates > push to GitHub Container Registry > resolve digests > Cosign sign > SBOM > development rollout/smoke > test rollout/smoke > promotion artifact > Jenkins verification/rescan > production approval > production rollout/smoke > monitoring review.
 
 A readable sha-COMMIT tag helps humans find an image. A digest identifies its content. Production uses repository@sha256:DIGEST, never latest. Jenkins does not rebuild the frontend. The production pipeline independently checks that the requested digest matches the artifact from a successful main GitHub Actions delivery run.
 
@@ -70,7 +71,9 @@ node --version
 npm --version
 npm ci
 npm run lint
+npm run api:test
 npm run test:coverage
+npm run sonar:test
 npm run build
 npx playwright install chromium
 npm run test:e2e
@@ -85,6 +88,10 @@ Use Overview for sample environment versions, release path, and recent runs. Pip
 
 To display real GitHub Actions workflow runs for a **public repository**, set `VITE_GITHUB_REPOSITORY=owner/repository` in an untracked `.env.local` file and restart Vite. The dashboard then calls GitHub's unauthenticated public API and shows run status, commit, branch, trigger, duration, and a link to the run. It does not use tokens or access private repositories. Live mode intentionally hides the sample environment cards and release path; it does not report Jenkins, deployment, Kubernetes, or application health. API errors are shown, never masked with sample data. Do not put credentials in any `VITE_*` variable.
 
+For optional server-side integrations, edit an untracked `.env.local` file with `VITE_GITHUB_REPOSITORY=owner/repository`, `VITE_GITHUB_API_MODE=server`, and server-only `GITHUB_REPOSITORY=owner/repository`. Set `GITHUB_TOKEN` only if GitHub access requires authentication; use a fine-grained token with Actions:read and Pull requests:read. To show Jenkins builds, also set `JENKINS_URL` (HTTPS), `JENKINS_JOB`, `JENKINS_USER`, and `JENKINS_TOKEN` using a read-only account. Start `npm run api:dev` in one terminal and `npm run dev -- --port 5173 --strictPort` in another. The API binds to loopback, and Vite proxies its same-origin `/api` routes. The dashboard can then show workflow jobs, pull requests, and Jenkins builds. These integrations are read-only; when the Kubernetes sidecar is enabled, the dashboard also reports Deployment rollout and frontend health, but does not deploy or change cluster state.
+
+For hosted use, GitHub Actions builds the frontend mode from repository variables `VITE_GITHUB_API_MODE` (`server`) and `VITE_GITHUB_REPOSITORY`. GitHub Pages deliberately stays in public mode because it cannot host the private API. The Kubernetes API sidecar is disabled by default. Enabling it requires a TLS ingress with ingress-nginx external-auth URLs pointing at an administrator-managed OAuth2/OIDC proxy; Helm fails if those protections are missing, and rejects non-HTTPS URLs, URL credentials, and fragments. The chart creates a NetworkPolicy admitting dashboard traffic only from the configured ingress controller, a dedicated service account, and a namespace Role that can only read the ReleaseDesk Deployment. Configure the ingress controller namespace and pod labels to match your cluster. If monitoring is enabled, set the Prometheus namespace and pod selector; metrics ingress is restricted to those scraper pods. The API listens on the Pod IP for kubelet health checks; port 3001 is not exposed by the Service or allowed by the pod NetworkPolicy. Verify this behavior with your cluster CNI and node-probe setup. The projected short-lived token and CA mount only into the API container, not static NGINX. The API reports desired/ready replicas, rollout health, image, and the frontend `/healthz` probe. Store keys `github-token`, `jenkins-user`, and `jenkins-token` in the pre-provisioned Kubernetes Secret named by `api.existingSecret` (or an approved external secret manager), and grant only read permissions. Never place credentials in frontend variables, source, Helm values, or screenshots. If this API is not enabled/configured, keep the build mode `public`.
+
 ![Figure 3. Real local mobile screenshot; runs use a compact layout to keep controls within the viewport.](screenshots/app-mobile.png)
 
 The unit coverage threshold is 90% for the small release-filter and public GitHub API integration modules; it is NOT a claim of 90% coverage across the entire React application. SonarQube explicitly excludes src/main.tsx from coverage calculation (not from static analysis) because this sample tests its UI through Playwright rather than instrumented component unit tests. Do not carry this exclusion into a real app without reviewing the coverage policy and adding component tests. Playwright checks rendering, mobile overflow, filtering/search, dialogs, navigation, and the mocked live-data view in Chromium on desktop and an emulated iPhone viewport. This is not full Safari, accessibility, load, or security certification.
@@ -94,7 +101,7 @@ Stop a foreground development server with Ctrl+C. The Docker runtime serves stat
 ## 5. Configure GitHub and GitHub Container Registry
 
 1. On GitHub, create a repository named releasedesk or your chosen name. Avoid initializing it with conflicting starter files if pushing this workspace. Choose private/public according to company policy. Environment protection features vary by plan and repository visibility.
-2. The workflow publishes to `ghcr.io/akashkr101/releasedesk` using `GITHUB_TOKEN`. Confirm the repository allows package write and determine package visibility. A private package requires Kubernetes imagePullSecrets.
+2. The workflow publishes the frontend to `ghcr.io/akashkr101/releasedesk` and the read-only API to `ghcr.io/akashkr101/releasedesk-api` using `GITHUB_TOKEN`. Confirm the repository allows package write and determine package visibility. Private packages require Kubernetes imagePullSecrets.
 3. Create a separate fine-grained GitHub token with package read permission for Jenkins and private cluster pulls. Never reuse a production write token.
 4. Supply `GH_REPO` and `IMAGE_REPOSITORY` as Jenkins parameters for each promotion. Keep the Helm image defaults overridden by the pipeline's tested repository and digest.
 5. Initialize and push from a terminal. Replace the placeholders in this command with your actual GitHub owner and repository; do not put them in source or command history as secret values:
@@ -130,7 +137,7 @@ docker compose -f infra/compose.yaml ps
 3. Create/assign a quality gate appropriate for the installed SonarQube edition: recommended new-code coverage at least 80%, new duplication at most 3%, no blocking new reliability/security issues, and reviewed security hotspots. Metric names and available gate conditions vary by edition/version. The repository DOES NOT automatically configure the server gate; the administrator must assign it.
 4. Set the new-code definition and project permissions. SonarQube consumes coverage/lcov.info from the Actions quality artifact. Its gate applies to the actual configured analysis scope, not just the Vitest unit-test module.
 5. The scan action sets sonar.qualitygate.wait=true and a 300-second gate timeout; a failed/unreachable gate blocks image publishing. Untrusted PRs do not receive Sonar credentials. Community edition capabilities differ from commercial PR/branch analysis; this sample scans main only.
-6. For GitHub-hosted scanners, SONAR_HOST_URL must be an approved reachable HTTPS URL. For a workstation lab SonarQube, use a private runner that can reach that host; do not set localhost:9000 on a remote runner. Never disable certificate verification to work around connectivity.
+6. For GitHub-hosted scanners, SONAR_HOST_URL must be an approved reachable HTTPS base URL. For a workstation lab SonarQube, use a private runner that can reach that host; do not set localhost:9000 on a remote runner. Never disable certificate verification to work around connectivity. The workflow validates SONAR_HOST_URL and SONAR_TOKEN before scanning and reports exactly which GitHub variable or secret is missing without printing credential values.
 
 ![Figure 5. SonarQube recommended gate policy and Trivy blocking policy; setup illustration, not actual scan results.](screenshots/guide-sonar.png)
 
@@ -146,8 +153,13 @@ In Repository Settings > Secrets and variables > Actions, create these entries. 
 | --- | --- | --- |
 | SONAR_TOKEN | Repository secret | Sonar project-analysis token |
 | SONAR_HOST_URL | Repository variable | Approved reachable SonarQube HTTPS URL |
+| VITE_GITHUB_REPOSITORY | Repository variable | Optional owner/repository compiled into the frontend |
+| VITE_GITHUB_API_MODE | Repository variable | Set to server only when the API sidecar and SSO are configured; Pages stays public |
 | KUBE_CONFIG_B64 | development environment secret | Base64 of development namespace-limited kubeconfig |
 | KUBE_CONFIG_B64 | test environment secret | Base64 of different test namespace-limited kubeconfig |
+| DEV_EXTERNAL_SMOKE_URL | development environment variable | Optional HTTPS ingress base URL for external smoke checks |
+| TEST_EXTERNAL_SMOKE_URL | test environment variable | Optional HTTPS ingress base URL for external smoke checks |
+| DEPLOYMENT_SMOKE_BEARER_TOKEN | development/test environment secret | Optional read-only probe token, used only with the corresponding URL |
 
 1. In Settings > Environments, create development and test BEFORE starting CD. An environment referenced by a workflow can otherwise be created automatically without protection or secrets.
 2. Restrict both environments to main. Require test reviewers and prevent self-review where the GitHub plan supports them. Set administrator bypass policy deliberately. Repository visibility/plan can limit these features; verify the effective rules rather than assuming they are active.
@@ -196,7 +208,13 @@ Expected: yes for development; no for production. Repeat with a different identi
 4. The deployer role can manage Helm release Secrets in its namespace; that is required for Helm's default storage driver. This also grants access to other Secrets in that namespace, so dedicate namespaces to this application. Avoid sharing sensitive workloads there. Tighten pods/log and other verbs to your operational requirements if necessary.
 5. Private GHCR images need a read-only docker-registry Secret named ghcr-pull in EACH target namespace. Use the organization's secret manager or create it with kubectl through a secure procedure; do not put a token literal in shell history. Set imagePullSecrets to [{name: ghcr-pull}] in the corresponding values file.
 6. Install the ingress controller that matches ingress.className; configure DNS, then a TLS Secret or cert-manager certificate. Ingress is OFF in the supplied values so a lab can use port-forwarding. For production, explicitly set enabled=true, your real host, and tlsSecret. Merely naming an ingress class does not install a controller.
-7. Enable monitoring only AFTER the Prometheus Operator CRDs exist. The default is false to avoid first-run CRD failures. A deploy job does not have permissions to create namespaces or cluster-wide tooling; administrators bootstrap them first.
+7. Enable monitoring only AFTER the Prometheus Operator CRDs exist. The default is false to avoid first-run CRD failures. A deploy job does not have permissions to create namespaces or cluster-wide tooling; administrators bootstrap them first. Set `monitoring.namespace` and `monitoring.podSelector` to the Prometheus scraper pods; NetworkPolicy restricts exporter access to that selector.
+
+The optional API sidecar is also off by default. For each environment where it is approved, configure `api.enabled`, `api.githubRepository`, TLS ingress, and ingress-nginx external-auth `url` and `signInUrl` values; set the ingress controller namespace and pod labels to match your cluster. The NetworkPolicy admits dashboard ingress only from that controller. If monitoring is enabled, configure the Prometheus namespace and pod selector too; the metrics port is allowed only from those scraper pods. Use a CNI that enforces NetworkPolicy. Provision the OAuth2/OIDC proxy and Kubernetes Secret separately. The API listens on the Pod IP for kubelet health checks, while its 3001 port is not exposed through the Service or admitted by the pod NetworkPolicy. Validate this with the target CNI. The delivery workflow and Jenkins promote its independently scanned and signed immutable digest together with the frontend digest.
+
+The server-mode dashboard shows the latest ten Jenkins production builds, result, timestamp, and build link. Prometheus rules cover NGINX and exporter health, missing deployment metrics, incomplete rollouts, unavailable replicas, and replica availability below 99% for five minutes. This is a replica-capacity signal, not a user-facing availability SLO; NGINX `stub_status` provides no HTTP error rate or latency. Verify Prometheus rule selection and Alertmanager notification delivery in the target monitoring installation.
+
+Optional external deployment verification is configured with GitHub environment variables `DEV_EXTERNAL_SMOKE_URL` / `TEST_EXTERNAL_SMOKE_URL` and secret `DEPLOYMENT_SMOKE_BEARER_TOKEN`; production uses Jenkins global environment `PROD_EXTERNAL_SMOKE_URL` and Secret Text credential `production-smoke-token`. When configured, the deployment job checks the public HTTPS health and frontend routes without following redirects and rolls back if either fails. The local in-cluster smoke check still runs regardless.
 
 ## 9. Container Build, Scan, and Signature
 
@@ -222,11 +240,11 @@ Mutable base-image tags are convenient for this lab but not fully reproducible a
 ![Figure 7. Expected workflow graph and evidence locations; annotated guide screenshot, not a real successful Actions run.](screenshots/guide-actions.png)
 
 1. Make a small frontend change on a feature branch. Run local lint/tests/build. Push the branch and open a PR against main.
-2. Open the PR's Checks tab. The Quality and browser tests job installs locked dependencies, lints, runs scoped coverage, builds, installs Chromium, runs browser tests, runs npm audit at HIGH severity, and scans repository vulnerabilities/secrets with Trivy.
+2. Open the PR's Checks tab. The Quality and browser tests job installs locked dependencies, lints, tests the API and Sonar preflight, runs scoped coverage, builds, installs Chromium, runs browser tests, runs npm audit at HIGH severity, and scans repository vulnerabilities/secrets with Trivy.
 3. Fork/untrusted PRs do not scan with the Sonar token, publish, sign, or deploy. A PR quality failure must be fixed before review/merge. The post-merge Sonar gate can still block release publishing even when PR tests were green.
 4. Merge after required review. In Actions, open Frontend CI and dev-test CD. main executes quality and Sonar, followed by publish, development, then test. workflow_dispatch on a non-main branch does not publish/deploy.
 5. Approve the test environment if configured. Each deploy runs helm lint and helm upgrade --install --atomic --wait --timeout 5m, waits for rollout, and port-forwards the service for health/root-document smoke checks. A dev failure prevents test; a test failure prevents creating the promotion candidate.
-6. Confirm the ENTIRE workflow conclusion is success, not merely one green job. Download quality-evidence, container-sbom, and production-candidate. Open promotion.json and note repository, commit, image repository, full digest, runId, and testPassed=true.
+6. Confirm the ENTIRE workflow conclusion is success, not merely one green job. Download quality-evidence, container-sbom, and production-candidate. Open promotion.json and note repository, commit, frontend and API image repositories/digests, runId, and testPassed=true.
 7. Record the run URL and ID. The step summary prints the image@digest and promotion instructions. Candidate retention is 30 days; promote within retention or run a new reviewed delivery workflow.
 8. The smoke test checks the internal service's health and HTML root. It does not prove DNS/TLS, browser execution on the deployed URL, backend API behavior, or external ingress availability. Before a real release, add deployment-URL browser tests, API contract tests if applicable, and external synthetic checks.
 
@@ -254,10 +272,13 @@ The Compose Jenkins service is a CONTROLLER ONLY. It does not have Docker socket
 | github-read-actions | Secret text | Fine-grained GitHub token: Actions read on selected repo; repository metadata read |
 | github-registry-read | Username with password | GitHub username plus package read token |
 | production-kubeconfig | Secret file | Production namespace-limited kubeconfig with valid CA and reachable API |
+| production-smoke-token (conditional) | Secret text | Read-only bearer token for the configured production HTTPS smoke URL |
 | github-scm-read (optional) | SCM-supported credential | Private repository clone access for checkout scm; separately configure in job |
 
-5. New Item > Pipeline > Pipeline script from SCM > Git. Enter YOUR repository URL, private SCM credential if required, Branch Specifier */main, and Script Path Jenkinsfile. Do not configure it to build pull requests or arbitrary user-selected revisions. The trusted main Jenkinsfile defines GH_REPO and IMAGE_REPOSITORY; edit their placeholders through review.
-6. Save. On the first build Jenkins may register parameters and fail safely because they are empty. Then use Build with Parameters. No webhook is required for this manual-promotion reference. An optional authenticated automation bridge can trigger Jenkins after test success, but approval and evidence verification must remain.
+5. If external production smoke checks are reachable from the production agent, set `PROD_EXTERNAL_SMOKE_URL` in trusted Jenkins configuration. The job then requires the `production-smoke-token` credential; leave the URL unset to disable the external check.
+6. New Item > Pipeline > Pipeline script from SCM > Git. Enter YOUR repository URL, private SCM credential if required, Branch Specifier */main, and Script Path Jenkinsfile. Do not configure it to build pull requests or arbitrary user-selected revisions. The trusted main Jenkinsfile defines GH_REPO and IMAGE_REPOSITORY; edit their placeholders through review.
+7. Save. On the first build Jenkins may register parameters and fail safely because they are empty. Then use Build with Parameters. No webhook is required for this manual-promotion reference. An optional authenticated automation bridge can trigger Jenkins after test success, but approval and evidence verification must remain.
+8. Before production setup, validate the Declarative pipeline with `npm run jenkins:lint` from a trusted environment that can reach the Jenkins controller. Configure only `JENKINS_URL` and an optional read-only `JENKINS_USER` / `JENKINS_TOKEN` pair; never pass these values to pull-request jobs.
 
 ![Figure 8. Jenkins agent, credential IDs, and Build with Parameters fields; annotated illustration, not a screenshot of a running Jenkins controller.](screenshots/guide-jenkins.png)
 
@@ -265,9 +286,9 @@ The Compose Jenkins service is a CONTROLLER ONLY. It does not have Docker socket
 
 Pre-release checklist: approved change record; successful main workflow; correct candidate artifact/run ID; no HIGH/CRITICAL vulnerabilities in current scan; valid image signature; production capacity; known rollback revision; working monitoring; maintenance/release window agreed.
 
-1. Open ReleaseDesk-production > Build with Parameters. Enter GH_RUN_ID from the successful Actions run and IMAGE_DIGEST from promotion.json. The digest must be sha256: followed by exactly 64 lowercase hexadecimal characters. Do not type a tag, abbreviated digest, full command, or arbitrary image repository.
-2. The candidate verifier calls GitHub's API with a read-only credential. It requires success, main, non-PR event, the exact workflow path, a non-expired production-candidate artifact, and matching repository, commit, image, digest, run ID, and test result. Missing/expired artifacts, wrong workflow runs, or a different digest stop the pipeline.
-3. Jenkins logs into GHCR with a read token, verifies the exact Actions/main Cosign identity, and reruns Trivy against the digest. It does not rebuild. A revoked/expired credential, bad signature, registry failure, or new severe vulnerability blocks approval/deployment.
+1. Open ReleaseDesk-production > Build with Parameters. Enter GH_RUN_ID from the successful Actions run and the frontend and API repositories/digests from promotion.json. Each digest must be sha256: followed by exactly 64 lowercase hexadecimal characters. Do not type a tag, abbreviated digest, full command, or arbitrary image repository.
+2. The candidate verifier calls GitHub's API with a read-only credential. It requires success, main, non-PR event, the exact workflow path, a non-expired production-candidate artifact, and matching repository, commit, both image repositories/digests, run ID, and test result. Missing/expired artifacts, wrong workflow runs, or a different digest stop the pipeline.
+3. Jenkins logs into GHCR with a read token, verifies the exact Actions/main Cosign identity, and reruns Trivy against both digests. It does not rebuild. A revoked/expired credential, bad signature, registry failure, or new severe vulnerability blocks approval/deployment.
 4. At Production approval, an authorized release manager reviews the candidate/change evidence and selects Proceed or Abort. Verify your real SSO group membership works. Record the approval identity and timestamp from Jenkins in the change record; do not claim APPROVED_BY is automatically propagated beyond the input step in this reference.
 5. Deploy production executes the SAME deploy.sh with the production kubeconfig and values-production.yaml. This performs a Helm atomic rolling upgrade, rollout wait, and internal service smoke checks. HPA begins with at least two replicas; PDB requires one available pod during voluntary disruption. These do not eliminate application bugs or protect against all node failures.
 6. On success, verify actual image digest, ready replicas, external URL, and monitoring. Use your operator credential and correct context:

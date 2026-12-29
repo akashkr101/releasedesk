@@ -1,7 +1,10 @@
 import { writeFileSync } from 'node:fs';
+import { matchesPromotionCandidate } from './promotion-candidate.mjs';
 
-const { GH_REPO, GH_RUN_ID, GH_TOKEN, IMAGE_REPOSITORY, IMAGE_DIGEST } = process.env;
-if (!/^[\w.-]+\/[\w.-]+$/.test(GH_REPO ?? '') || !/^\d+$/.test(GH_RUN_ID ?? '') || !/^sha256:[a-f0-9]{64}$/.test(IMAGE_DIGEST ?? '') || !GH_TOKEN) {
+const { GH_REPO, GH_RUN_ID, GH_TOKEN, IMAGE_REPOSITORY, IMAGE_DIGEST, API_IMAGE_REPOSITORY, API_IMAGE_DIGEST } = process.env;
+if (!/^[\w.-]+\/[\w.-]+$/.test(GH_REPO ?? '') || !/^\d+$/.test(GH_RUN_ID ?? '') || !/^sha256:[a-f0-9]{64}$/.test(IMAGE_DIGEST ?? '') || !/^sha256:[a-f0-9]{64}$/.test(API_IMAGE_DIGEST ?? '') || !GH_TOKEN ||
+    !/^[a-z0-9.-]+(:[0-9]+)?\/[a-z0-9._/-]+$/.test(IMAGE_REPOSITORY ?? '') ||
+    !/^[a-z0-9.-]+(:[0-9]+)?\/[a-z0-9._/-]+$/.test(API_IMAGE_REPOSITORY ?? '')) {
   throw new Error('Invalid promotion parameters or missing GitHub credential');
 }
 const headers = { Authorization: `Bearer ${GH_TOKEN}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
@@ -21,8 +24,16 @@ const zipResponse = await api(`actions/artifacts/${artifact.id}/zip`);
 writeFileSync('candidate.zip', Buffer.from(await zipResponse.arrayBuffer()));
 const { execFileSync } = await import('node:child_process');
 const candidate = JSON.parse(execFileSync('unzip', ['-p', 'candidate.zip', 'promotion.json'], { encoding: 'utf8' }));
-if (candidate.repository !== GH_REPO || candidate.commit !== run.head_sha || candidate.image !== IMAGE_REPOSITORY || candidate.digest !== IMAGE_DIGEST || String(candidate.runId) !== GH_RUN_ID || candidate.testPassed !== true) {
+if (!matchesPromotionCandidate(candidate, {
+  repository: GH_REPO,
+  commit: run.head_sha,
+  image: IMAGE_REPOSITORY,
+  digest: IMAGE_DIGEST,
+  apiImage: API_IMAGE_REPOSITORY,
+  apiDigest: API_IMAGE_DIGEST,
+  runId: GH_RUN_ID,
+})) {
   throw new Error('Promotion candidate does not match the successful workflow and requested digest');
 }
 writeFileSync('verified-promotion.json', JSON.stringify(candidate, null, 2));
-console.log(`Verified tested artifact ${IMAGE_REPOSITORY}@${IMAGE_DIGEST}`);
+console.log(`Verified tested artifacts ${IMAGE_REPOSITORY}@${IMAGE_DIGEST} and ${API_IMAGE_REPOSITORY}@${API_IMAGE_DIGEST}`);

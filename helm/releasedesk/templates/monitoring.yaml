@@ -26,24 +26,47 @@ spec:
     - name: releasedesk
       rules:
         - alert: ReleaseDeskExporterUnavailable
-          expr: up{namespace="{{ .Release.Namespace }}",service="releasedesk"} == 0
+          expr: absent(up{namespace="{{ .Release.Namespace }}",service="releasedesk"}) or up{namespace="{{ .Release.Namespace }}",service="releasedesk"} == 0
           for: 5m
           labels:
             severity: warning
           annotations:
-            summary: ReleaseDesk metrics exporter is unreachable
+            summary: ReleaseDesk Prometheus scrape target is missing or down
         - alert: ReleaseDeskNGINXDown
-          expr: nginx_up{namespace="{{ .Release.Namespace }}",service="releasedesk"} == 0
+          expr: absent(nginx_up{namespace="{{ .Release.Namespace }}",service="releasedesk"}) or nginx_up{namespace="{{ .Release.Namespace }}",service="releasedesk"} == 0
           for: 2m
           labels:
             severity: critical
           annotations:
             summary: NGINX is not responding to the exporter
+        - alert: ReleaseDeskRolloutStalled
+          expr: kube_deployment_status_replicas_updated{namespace="{{ .Release.Namespace }}",deployment="releasedesk"} < kube_deployment_spec_replicas{namespace="{{ .Release.Namespace }}",deployment="releasedesk"}
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: ReleaseDesk rollout has not updated all desired replicas
         - alert: ReleaseDeskReplicasUnavailable
           expr: kube_deployment_status_replicas_unavailable{namespace="{{ .Release.Namespace }}",deployment="releasedesk"} > 0
-          for: 5m
+          for: 2m
           labels:
             severity: critical
           annotations:
             summary: ReleaseDesk does not have all desired replicas available
+        - alert: ReleaseDeskReplicaAvailabilityBelowTarget
+          expr: kube_deployment_status_replicas_available{namespace="{{ .Release.Namespace }}",deployment="releasedesk"} / kube_deployment_spec_replicas{namespace="{{ .Release.Namespace }}",deployment="releasedesk"} < 0.99
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: ReleaseDesk replica availability is below the 99% target
+            description: Available ReleaseDesk replicas have remained below 99% of desired replicas for five minutes.
+        - alert: ReleaseDeskDeploymentMetricsMissing
+          expr: absent(kube_deployment_status_replicas_available{namespace="{{ .Release.Namespace }}",deployment="releasedesk"}) or absent(kube_deployment_spec_replicas{namespace="{{ .Release.Namespace }}",deployment="releasedesk"})
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: ReleaseDesk deployment availability metrics are missing
+            description: Verify kube-state-metrics, Prometheus discovery, and the ReleaseDesk namespace scrape.
 {{- end }}

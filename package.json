@@ -15,6 +15,15 @@
     "health:test": "node --test scripts/health-agent.test.mjs",
     "setup:check": "node scripts/readiness.mjs",
     "setup:test": "node --test scripts/readiness.test.mjs",
+    "api:dev": "node --env-file-if-exists=.env.local api/server.mjs",
+    "api:test": "node --test api/server.test.mjs",
+    "promotion:test": "node --test scripts/promotion-candidate.test.mjs",
+    "smoke:test": "node --test scripts/deployment-smoke.test.mjs",
+    "kubernetes:smoke": "node scripts/kubernetes-smoke.mjs",
+    "jenkins:lint": "node scripts/jenkinsfile-lint.mjs",
+    "jenkins:test": "node --test scripts/jenkinsfile-lint.test.mjs",
+    "sonar:check": "node scripts/sonar-preflight.mjs",
+    "sonar:test": "node --test scripts/sonar-preflight.test.mjs",
     "docs": "node scripts/create-sop.mjs"
   },
   "dependencies": {

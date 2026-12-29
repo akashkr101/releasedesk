@@ -4,6 +4,15 @@ image:
   digest: ''
   tag: local
 imagePullSecrets: []
+api:
+  enabled: false
+  image:
+    repository: ghcr.io/akashkr101/releasedesk-api
+    digest: ''
+  githubRepository: ''
+  jenkinsUrl: ''
+  jenkinsJob: ''
+  existingSecret: releasedesk-integrations
 resources:
   requests:
     cpu: 100m
@@ -17,9 +26,19 @@ ingress:
   host: releasedesk.example.com
   tlsSecret: ''
   annotations: {}
+  controllerNamespace: ingress-nginx
+  controllerPodSelector:
+    app.kubernetes.io/name: ingress-nginx
+  auth:
+    enabled: false
+    url: ''
+    signInUrl: ''
 monitoring:
   enabled: false
   exporterImage: nginx/nginx-prometheus-exporter:1.4.1
+  namespace: monitoring
+  podSelector:
+    app.kubernetes.io/name: prometheus
 pdb:
   enabled: false
 autoscaling:

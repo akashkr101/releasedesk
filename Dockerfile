@@ -3,6 +3,10 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
+ARG VITE_GITHUB_REPOSITORY=
+ARG VITE_GITHUB_API_MODE=public
+ENV VITE_GITHUB_REPOSITORY=$VITE_GITHUB_REPOSITORY
+ENV VITE_GITHUB_API_MODE=$VITE_GITHUB_API_MODE
 RUN npm run build
 
 FROM nginxinc/nginx-unprivileged:stable-alpine

@@ -15,7 +15,7 @@ function textParagraph(text, options = {}) {
 children.push(new Paragraph({ text: 'RELEASEDESK', heading: HeadingLevel.TITLE }));
 children.push(new Paragraph({ text: 'Frontend CI/CD | Standard Operating Procedure', heading: HeadingLevel.SUBTITLE }));
 children.push(textParagraph('GitHub Actions: development and test | Jenkins: production'));
-children.push(textParagraph('Version 1.1 | Updated 17 November 2026 | Reference implementation'));
+children.push(textParagraph('Version 1.2 | Updated 17 November 2026 | Reference implementation'));
 children.push(textParagraph('Account-specific credentials and infrastructure must be configured before remote delivery. Setup illustrations are labeled; they are not evidence of live deployments.'));
 children.push(new Paragraph({ text: 'Contents', heading: HeadingLevel.HEADING_1, pageBreakBefore: true }));
 for (const heading of headings) children.push(textParagraph(heading));

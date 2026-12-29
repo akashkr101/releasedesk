@@ -5,6 +5,24 @@ metadata:
   labels:
     app: releasedesk
 spec:
+  {{- if and .Values.api.enabled (not .Values.ingress.enabled) }}
+  {{- fail "api.enabled requires the authenticated ingress to be enabled" }}
+  {{- end }}
+  {{- if and .Values.api.enabled (not .Values.ingress.tlsSecret) }}
+  {{- fail "api.enabled requires ingress.tlsSecret so dashboard traffic uses HTTPS" }}
+  {{- end }}
+  {{- if and .Values.api.enabled (not .Values.ingress.auth.enabled) }}
+  {{- fail "api.enabled requires ingress.auth.enabled with an external SSO auth service" }}
+  {{- end }}
+  {{- if and .Values.api.enabled (not (regexMatch "^https://[^/@?#]+(/[^#]*)?$" .Values.ingress.auth.url)) }}
+  {{- fail "api.enabled requires an HTTPS ingress.auth.url without userinfo or a fragment" }}
+  {{- end }}
+  {{- if and .Values.api.enabled (not (regexMatch "^https://[^/@?#]+(/[^#]*)?$" .Values.ingress.auth.signInUrl)) }}
+  {{- fail "api.enabled requires an HTTPS ingress.auth.signInUrl without userinfo or a fragment" }}
+  {{- end }}
+  {{- if and .Values.api.enabled (not (regexMatch "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" .Values.api.githubRepository)) }}
+  {{- fail "api.enabled requires api.githubRepository in owner/repository format" }}
+  {{- end }}
   {{- if not .Values.autoscaling.enabled }}
   replicas: {{ .Values.replicaCount }}
   {{- end }}
@@ -23,6 +41,9 @@ spec:
         app: releasedesk
     spec:
       automountServiceAccountToken: false
+      {{- if .Values.api.enabled }}
+      serviceAccountName: releasedesk-readonly
+      {{- end }}
       securityContext:
         runAsNonRoot: true
         runAsUser: 101
@@ -69,6 +90,88 @@ spec:
           volumeMounts:
             - name: temp
               mountPath: /tmp
+        {{- if .Values.api.enabled }}
+        - name: api
+          image: "{{ .Values.api.image.repository }}{{ if .Values.api.image.digest }}@{{ .Values.api.image.digest }}{{ else }}:local{{ end }}"
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: api
+              containerPort: 3001
+          env:
+            - name: HOST
+              value: 0.0.0.0
+            - name: PORT
+              value: '3001'
+            - name: KUBERNETES_API_HOST
+              value: kubernetes.default.svc
+            - name: KUBERNETES_API_PORT
+              value: '443'
+            - name: KUBERNETES_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: KUBERNETES_TOKEN_FILE
+              value: /var/run/secrets/kubernetes.io/serviceaccount/token
+            - name: KUBERNETES_CA_FILE
+              value: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+            - name: GITHUB_REPOSITORY
+              value: {{ .Values.api.githubRepository | quote }}
+            - name: GITHUB_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.api.existingSecret | quote }}
+                  key: github-token
+                  optional: true
+            - name: JENKINS_URL
+              value: {{ .Values.api.jenkinsUrl | quote }}
+            - name: JENKINS_JOB
+              value: {{ .Values.api.jenkinsJob | quote }}
+            - name: JENKINS_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.api.existingSecret | quote }}
+                  key: jenkins-user
+                  optional: true
+            - name: JENKINS_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.api.existingSecret | quote }}
+                  key: jenkins-token
+                  optional: true
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: api
+            initialDelaySeconds: 2
+            periodSeconds: 5
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: api
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+          volumeMounts:
+            - name: kube-api-access
+              mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+              readOnly: true
+        {{- end }}
         {{- if .Values.monitoring.enabled }}
         - name: nginx-exporter
           image: {{ .Values.monitoring.exporterImage | quote }}
@@ -92,3 +195,16 @@ spec:
       volumes:
         - name: temp
           emptyDir: {}
+        {{- if .Values.api.enabled }}
+        - name: kube-api-access
+          projected:
+            sources:
+              - serviceAccountToken:
+                  path: token
+                  expirationSeconds: 3600
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - key: ca.crt
+                      path: ca.crt
+        {{- end }}

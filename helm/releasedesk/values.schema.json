@@ -12,6 +12,23 @@
         "tag": { "type": "string", "minLength": 1 }
       }
     },
+    "api": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "image": {
+          "type": "object",
+          "properties": {
+            "repository": { "type": "string", "pattern": "^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+$" },
+            "digest": { "type": "string", "pattern": "^$|^sha256:[a-f0-9]{64}$" }
+          }
+        },
+        "githubRepository": { "type": "string" },
+        "jenkinsUrl": { "type": "string" },
+        "jenkinsJob": { "type": "string" },
+        "existingSecret": { "type": "string", "minLength": 1 }
+      }
+    },
     "resources": {
       "type": "object",
       "properties": {
@@ -26,14 +43,26 @@
         "className": { "type": "string", "minLength": 1 },
         "host": { "type": "string", "format": "hostname" },
         "tlsSecret": { "type": "string" },
-        "annotations": { "type": "object" }
+        "annotations": { "type": "object" },
+        "controllerNamespace": { "type": "string", "minLength": 1 },
+        "controllerPodSelector": { "type": "object", "minProperties": 1 },
+        "auth": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "url": { "type": "string" },
+            "signInUrl": { "type": "string" }
+          }
+        }
       }
     },
     "monitoring": {
       "type": "object",
       "properties": {
         "enabled": { "type": "boolean" },
-        "exporterImage": { "type": "string", "minLength": 1 }
+        "exporterImage": { "type": "string", "minLength": 1 },
+        "namespace": { "type": "string", "minLength": 1 },
+        "podSelector": { "type": "object", "minProperties": 1 }
       }
     },
     "pdb": {

@@ -124,7 +124,7 @@ export async function reportIssue(results, report, env = process.env, fetcher = 
 async function main() {
   const results = [];
   const commandEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('HEALTH_') && !['GH_TOKEN', 'GITHUB_TOKEN'].includes(key)));
-  const commands = ['lint', 'test:coverage', 'build', 'test:e2e'];
+  const commands = ['lint', 'test:coverage', 'jenkins:test', 'build', 'test:e2e'];
   if (process.argv.includes('--bootstrap-failure')) {
     results.push({ name: 'Health runner preparation', status: 'FAIL', detail: 'Dependency installation, checker self-test, browser setup, or earlier runner step failed; see workflow logs' });
   } else {
