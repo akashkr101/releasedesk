@@ -73,7 +73,7 @@ jobs:
         run: |
           docker build --tag local/releasedesk:local .
           docker build --tag local/releasedesk-api:local --file Dockerfile.api .
-          kind load docker-image local/releasedesk:local local/releasedesk-api:local
+          kind load docker-image --name chart-testing local/releasedesk:local local/releasedesk-api:local
       - name: Install and verify API-enabled chart
         run: npm run kubernetes:smoke
 
