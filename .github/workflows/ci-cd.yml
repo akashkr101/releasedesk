@@ -39,7 +39,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - run: npm audit --audit-level=high
-      - uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # 0.36.0
         with:
           scan-type: fs
           scan-ref: .
@@ -136,7 +136,7 @@ jobs:
             VITE_GITHUB_REPOSITORY=${{ vars.VITE_GITHUB_REPOSITORY }}
             VITE_GITHUB_API_MODE=${{ vars.VITE_GITHUB_API_MODE || 'public' }}
           tags: ${{ env.IMAGE }}:sha-${{ github.sha }}
-      - uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # 0.36.0
         with:
           image-ref: ${{ env.IMAGE }}:sha-${{ github.sha }}
           severity: HIGH,CRITICAL
@@ -154,7 +154,7 @@ jobs:
           file: Dockerfile.api
           load: true
           tags: ${{ env.API_IMAGE }}:sha-${{ github.sha }}
-      - uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # 0.36.0
         with:
           image-ref: ${{ env.API_IMAGE }}:sha-${{ github.sha }}
           severity: HIGH,CRITICAL
@@ -170,12 +170,12 @@ jobs:
       - run: |
           cosign sign --yes "$IMAGE@${{ steps.image.outputs.digest }}"
           cosign sign --yes "$API_IMAGE@${{ steps.api-image.outputs.digest }}"
-      - uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # 0.36.0
         with:
           image-ref: ${{ env.IMAGE }}@${{ steps.image.outputs.digest }}
           format: cyclonedx
           output: sbom.cdx.json
-      - uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # 0.36.0
         with:
           image-ref: ${{ env.API_IMAGE }}@${{ steps.api-image.outputs.digest }}
           format: cyclonedx
