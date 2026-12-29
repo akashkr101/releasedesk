@@ -2,6 +2,14 @@
 
 React + TypeScript sample frontend with an illustrated CI/CD operations guide.
 
+![ReleaseDesk delivery overview showing sample data](docs/screenshots/app-desktop.png)
+
+*The dashboard with its built-in sample data.*
+
+## Architecture
+
+![ReleaseDesk delivery architecture reference diagram](docs/screenshots/guide-architecture.png)
+
 ## Start
 
 Requires Node.js 22.23.4+ (compatible Node 22 LTS) and npm.
